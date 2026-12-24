@@ -1,0 +1,48 @@
+name: Preparar borrador de Mando TV
+on:
+  push:
+    branches: [main]
+    paths: ['releases/v*.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: mando-tv-draft
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compilar y probar ambas arquitecturas disponibles
+        run: |
+          ./build.sh
+          ./tests/run.sh
+      - name: Preparar el instalador y verificar una copia extraída
+        run: |
+          python3 -m venv build/packaging
+          build/packaging/bin/python -m pip install dmgbuild==1.6.7
+          ./tools/package.sh
+          ./tools/verify.sh
+      - name: Adjuntar los archivos al borrador sin publicarlo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' src/Info.plist)
+          tag="v$version"
+          test -f "releases/$tag.md"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | .tag_name')
+          if grep -Fxq "$tag" <<< "$existing"; then
+            echo "Ya existe $tag. El release no se modificó."
+            exit 0
+          fi
+          url=$(gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Mando TV $version para Mac" --notes-file "releases/$tag.md" dist/*.dmg dist/*.zip dist/SHA256SUMS)
+          echo "Borrador creado en $url"
+          echo "[Revisar borrador]($url)" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name==\"$tag\" and .draft) | .assets[].name" > build/assets.txt
+          cat build/assets.txt
+          for item in dist/*; do grep -Fxq "$(basename "$item")" build/assets.txt; done

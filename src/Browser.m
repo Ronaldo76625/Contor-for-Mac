@@ -1,4 +1,5 @@
 #import "Mando.h"
+#import <dlfcn.h>
 
 NSString *MTBrowser(NSString *identifier) {
     static NSDictionary *names;
@@ -48,10 +49,9 @@ NSDictionary *MTKey(NSString *service, NSString *operation) {
 BOOL MTAllowed(NSString *bundle, BOOL prompt) {
     if(!MTBrowser(bundle)) return NO;
     NSMutableDictionary *options=[@{(__bridge NSString *)kAXTrustedCheckOptionPrompt:@(prompt)} mutableCopy];
-#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270300
-    if (@available(macOS 27.3,*))
-        options[(__bridge NSString *)kAXTrustedCheckOptionTargetBundleIdentifier]=bundle;
-#endif
+    // Look up the per-app key at runtime, including when built with an older SDK.
+    CFStringRef const *targetKey=dlsym(RTLD_DEFAULT,"kAXTrustedCheckOptionTargetBundleIdentifier");
+    if(targetKey && *targetKey) options[(__bridge NSString *)*targetKey]=bundle;
     return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
 }
 static id attr(AXUIElementRef node,CFStringRef key) {

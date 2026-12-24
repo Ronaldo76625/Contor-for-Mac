@@ -54,3 +54,7 @@ tests/node_modules/.bin/playwright-core install chromium webkit
 Las pruebas comprueban QR, perfiles, permisos de acceso al servidor, límites del PIN, controles simulados y tamaños de pantalla en WebKit y Chromium. No reproducen contenido de suscripción.
 
 Para distribuir una build notarizada, configura `DEVELOPER_ID` con una identidad **Developer ID Application** y `NOTARY_PROFILE` con el nombre del perfil de notarytool del llavero antes de compilar y empaquetar. Los instaladores quedan en `dist/` junto con las sumas SHA-256.
+
+### Preparar un borrador en GitHub
+
+El flujo de GitHub Actions se ejecuta al subir a `main` las notas de una versión en `releases/v*.md` o al iniciarlo manualmente. Compila, prueba la app y verifica el contenido del DMG. Después crea un borrador con el DMG, el ZIP y sus sumas SHA-256. La publicación es manual. Si ya existe un release con esa etiqueta, se conserva sin cambios.
