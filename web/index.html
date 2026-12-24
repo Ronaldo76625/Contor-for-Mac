@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0e1015" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="data:," />
+    <title>Mando TV</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: #0e1015;
+        color: #f8f9fc;
+        font:
+          16px -apple-system,
+          BlinkMacSystemFont,
+          system-ui,
+          sans-serif;
+        color-scheme: dark;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        margin: 0;
+        overscroll-behavior: none;
+      }
+      main {
+        max-width: 470px;
+        min-height: 100svh;
+        margin: auto;
+        padding: calc(18px + env(safe-area-inset-top))
+          max(22px, env(safe-area-inset-right))
+          calc(18px + env(safe-area-inset-bottom))
+          max(22px, env(safe-area-inset-left));
+        display: flex;
+        flex-direction: column;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      header,
+      .line,
+      .controls,
+      .sound {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      header b {
+        font-size: 19px;
+        letter-spacing: -0.7px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      svg {
+        width: 25px;
+        height: 25px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      header b svg {
+        color: #9ff4d1;
+      }
+      button,
+      input {
+        font: inherit;
+        touch-action: manipulation;
+      }
+      button {
+        background: #22252e;
+        border: 1px solid #ffffff0b;
+        color: inherit;
+        border-radius: 20px;
+        display: grid;
+        place-items: center;
+        min-height: 54px;
+        min-width: 54px;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        transition:
+          transform 0.12s,
+          background 0.12s;
+      }
+      button:active {
+        transform: scale(0.92);
+        background: #383e4c;
+      }
+      button:disabled {
+        opacity: 0.43;
+        cursor: default;
+      }
+      #off {
+        background: transparent;
+        color: #adb2c1;
+        border: 0;
+        min-width: 46px;
+        min-height: 46px;
+      }
+      #off svg {
+        width: 21px;
+      }
+      .small,
+      #msg,
+      #help,
+      p {
+        color: #adb4c4;
+        font-size: 14px;
+        line-height: 1.48;
+        margin: 0;
+      }
+      .small {
+        font-weight: 520;
+        font-size: 13px;
+      }
+      #status {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      #status:before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      #status.ok:before {
+        background: #87ebbe;
+        box-shadow: 0 0 12px #86edbb60;
+      }
+      #remote,
+      #pair {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: clamp(20px, 5svh, 46px);
+        padding: 24px 0;
+      }
+      h1 {
+        font-size: clamp(26px, 7.4vw, 34px);
+        letter-spacing: -1.2px;
+        margin: 12px 0 23px;
+        line-height: 1.14;
+        text-wrap: balance;
+        overflow-wrap: anywhere;
+      }
+      .track {
+        background: #313541;
+        border-radius: 4px;
+        overflow: hidden;
+        height: 5px;
+        margin-bottom: 9px;
+      }
+      #fill {
+        height: 100%;
+        background: #9ff4d1;
+        border-radius: 4px;
+      }
+      .times {
+        font-variant-numeric: tabular-nums;
+      }
+      #mode {
+        color: #9ff4d1;
+      }
+      .controls {
+        justify-content: space-evenly;
+        gap: clamp(8px, 4vw, 25px);
+      }
+      .controls button {
+        border-radius: 50%;
+        width: 23%;
+        aspect-ratio: 1;
+        position: relative;
+        padding: 0;
+      }
+      .controls svg {
+        width: 49%;
+        height: 49%;
+        stroke-width: 1.6;
+      }
+      .controls span {
+        position: absolute;
+        font-weight: 650;
+        font-size: clamp(12px, 3.5vw, 16px);
+        top: 54%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+      #toggle,
+      #connect {
+        background: #a4f4d2;
+        color: #0d2420;
+        font-weight: 700;
+      }
+      #toggle {
+        width: 35%;
+        max-width: 138px;
+        box-shadow: 0 5px 32px #7cf8c410;
+      }
+      #toggle svg {
+        fill: currentColor;
+        stroke-width: 1.5;
+        width: 40%;
+      }
+      #toggle:active,
+      #connect:active {
+        background: #71dbb5;
+      }
+      .sound #mute {
+        color: #c4cada;
+      }
+      #mute.on {
+        color: #a4f4d2;
+        background: #193b34;
+      }
+      #allow {
+        margin-top: 10px;
+        width: 100%;
+        font-size: 15px;
+      }
+      #msg {
+        text-align: center;
+        min-height: 22px;
+      }
+      #pin {
+        background: #1d2028;
+        border: 1px solid #ffffff30;
+        padding: 16px;
+        text-align: center;
+        font-size: 26px;
+        letter-spacing: 6px;
+        min-width: 0;
+        border-radius: 16px;
+      }
+      @media (max-height: 570px) and (orientation: landscape) {
+        main {
+          max-width: 800px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px 30px;
+        }
+        header,
+        #msg {
+          grid-column: 1/-1;
+        }
+        #remote {
+          display: contents;
+        }
+        #soundbox {
+          grid-column: 1/-1;
+        }
+        #pair {
+          grid-column: 1/-1;
+          gap: 10px;
+        }
+        h1 {
+          font-size: 22px;
+          margin: 8px 0;
+        }
+      }
+      @media (max-height: 690px) {
+        main {
+          padding-top: calc(6px + env(safe-area-inset-top));
+          padding-bottom: calc(6px + env(safe-area-inset-bottom));
+        }
+        #remote {
+          gap: 14px;
+          padding: 6px 0;
+        }
+        h1 {
+          margin: 5px 0 14px;
+          font-size: 24px;
+        }
+        #help {
+          font-size: 13px;
+        }
+        #allow {
+          min-height: 46px;
+        }
+        #msg:empty {
+          display: none;
+        }
+      }
+      @media (max-height: 570px) and (orientation: landscape) {
+        #soundbox {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          column-gap: 25px;
+          align-items: center;
+        }
+        #soundbox .line,
+        #soundbox .sound {
+          grid-column: 1;
+        }
+        #help,
+        #allow {
+          grid-column: 2;
+        }
+        #help {
+          grid-row: 1/3;
+        }
+        #help:has(+ #allow:not([hidden])) {
+          grid-row: 1;
+        }
+        #allow {
+          grid-row: 2;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
+
+      .sound {
+        gap: 17px;
+        margin-top: 7px;
+      }
+      .sound #mute {
+        width: 58px;
+        height: 58px;
+        min-height: 0;
+        flex: none;
+        border-radius: 50%;
+      }
+      #level {
+        --progress: 0%;
+        min-width: 0;
+        flex: 1;
+        margin: 0;
+        height: 62px;
+        cursor: pointer;
+        appearance: none;
+        -webkit-appearance: none;
+        background: transparent;
+        touch-action: pan-y pinch-zoom;
+        direction: ltr;
+      }
+      #level::-webkit-slider-runnable-track {
+        height: 14px;
+        background: linear-gradient(
+          90deg,
+          #a4f4d2 var(--progress),
+          #333844 var(--progress)
+        );
+        border-radius: 20px;
+      }
+      #level::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #effff9;
+        box-shadow: 0 2px 7px #0006;
+        margin-top: -9px;
+      }
+      #level::-moz-range-track {
+        height: 14px;
+        background: #333844;
+        border-radius: 20px;
+      }
+      #level::-moz-range-progress {
+        height: 14px;
+        background: #a4f4d2;
+        border-radius: 20px;
+      }
+      #level::-moz-range-thumb {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 0;
+        background: #effff9;
+      }
+      #level:disabled {
+        opacity: 0.48;
+      }
+      #value {
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+        font-variant-numeric: tabular-nums;
+        font-size: 15px;
+      }
+      #help {
+        margin-top: 4px;
+      }
+      h1 {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+      #status {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #mode {flex:none}
+      #toggle:disabled{box-shadow:none}
+      @media(max-height:690px){h1{-webkit-line-clamp:2}}
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <b
+          ><svg viewBox="0 0 24 24">
+            <rect x="2" y="4" width="20" height="14" rx="3" />
+            <path d="M8 21h8M10 8l5 3-5 3z" /></svg
+          >Mando TV</b
+        >
+        <button id="off" aria-label="Apagar el mando" hidden>
+          <svg viewBox="0 0 24 24">
+            <path d="M12 2v10M6 5.5a9 9 0 1 0 12 0" />
+          </svg>
+        </button>
+      </header>
+      <form id="pair" hidden>
+        <div>
+          <h1>Conecta tu móvil</h1>
+          <p>Escribe el código de seis cifras de la Mac.</p>
+        </div>
+        <input
+          id="pin"
+          required
+          inputmode="numeric"
+          maxlength="6"
+          pattern="[0-9]{6}"
+          autocomplete="one-time-code"
+          aria-label="Código de conexión"
+          placeholder="000000"
+        /><button id="connect">Conectar</button>
+      </form>
+      <section id="remote" hidden>
+        <div>
+          <div class="line small">
+            <span id="status">Conectando…</span><span id="mode"></span>
+          </div>
+          <h1 id="title">Conectando…</h1>
+          <div id="track" class="track"><div id="fill" style="width: 0"></div></div>
+          <div id="times" class="line small times">
+            <span id="elapsed">–:––</span><span id="duration">–:––</span>
+          </div>
+        </div>
+        <div class="controls">
+          <button data-op="back" aria-label="Retroceder 15 segundos">
+            <svg viewBox="0 0 36 36">
+              <path d="M16 2 10 7l6 5M10 7h9a13 13 0 1 1-12 7" /></svg
+            ><span>15</span>
+          </button>
+          <button data-op="toggle" id="toggle" aria-label="Reproducir o pausar">
+            <svg viewBox="0 0 32 32">
+              <path id="symbol" d="M8 4l19 12L8 28z" />
+            </svg>
+          </button>
+          <button data-op="next" aria-label="Avanzar 15 segundos">
+            <svg viewBox="0 0 36 36" style="transform: scaleX(-1)">
+              <path d="M16 2 10 7l6 5M10 7h9a13 13 0 1 1-12 7" /></svg
+            ><span>15</span>
+          </button>
+        </div>
+        <div id="soundbox">
+          <div class="line">
+            <b>Volumen</b><span class="small" id="value"></span>
+          </div>
+          <div class="sound">
+            <button
+              data-op="mute"
+              id="mute"
+              aria-label="Silenciar o activar sonido"
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M3 9h4l5-4v14l-5-4H3z" />
+                <path id="wave" d="M16 9q3 3 0 6m3-9q6 6 0 12" />
+              </svg>
+            </button>
+            <input
+              id="level"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="0"
+              aria-label="Volumen"
+              dir="ltr"
+            />
+          </div>
+          <div id="help"></div>
+          <button id="allow" data-op="allow" hidden>Ver permisos en la Mac</button>
+        </div>
+      </section>
+      <p id="msg" role="status"></p>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      function storedKey(value) {
+        try {
+          if(value===undefined) return localStorage.getItem("key")
+          if(value) localStorage.setItem("key",value)
+          else localStorage.removeItem("key")
+        } catch {}
+        return ""
+      }
+      let key = location.hash.slice(1) || storedKey(),
+        state = {},
+        base = 0,
+        busy = false,
+        drag = false,
+        stopped = false,
+        seq = 0;
+      if (location.hash) history.replaceState(null, "", "/");
+      function view() {
+        $("pair").hidden = !!key;
+        $("remote").hidden = $("off").hidden = !key;
+      }
+      async function api(op, value, pin) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6500);
+        const res = await fetch("/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Mando": key || "" },
+          body: JSON.stringify({ op, value, pin }),
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer));
+        if (res.status === 401 || res.status === 410) {
+          storedKey("");
+          key = "";
+          view();
+          throw Error("Código incorrecto o sesión caducada.");
+        }
+        if (res.status === 429)
+          throw Error("Espera un minuto para volver a intentarlo.");
+        const data = await res.json();
+        if (data.error) throw Error(data.error);
+        if (!res.ok) throw Error("Vuelve a conectar el mando.");
+        return data;
+      }
+      const clock = (t) => {
+        let n = Math.max(0, Math.floor(t || 0));
+        return (
+          (n >= 3600 ? Math.floor(n / 3600) + ":" : "") +
+          String(Math.floor(n / 60) % 60).padStart(2, "0") +
+          ":" +
+          String(n % 60).padStart(2, "0")
+        );
+      };
+      function tick() {
+        if (state.fallback) {
+          $("elapsed").textContent = $("duration").textContent = "";
+          $("fill").style.width = "0";
+          return;
+        }
+        let t =
+          (state.elapsed || 0) +
+          (state.playing ? (performance.now() - base) / 1000 : 0);
+        $("elapsed").textContent = state.active ? clock(t) : "–:––";
+        $("fill").style.width =
+          (state.duration ? Math.min(100, (100 * t) / state.duration) : 0) +
+          "%";
+      }
+      function render(data) {
+        if ("elapsed" in data) base = performance.now();
+        if ("active" in data) state = {};
+        Object.assign(state, data);
+        const s = state;
+        $("status").textContent = s.source || "Mac conectada";
+        $("status").className = "ok";
+        $("title").textContent = s.title || "Abre un vídeo en la Mac";
+        $("mode").textContent = s.playing==null ? "" : s.playing?"Reproduciendo":"En pausa";
+        $("duration").textContent = s.duration ? clock(s.duration) : "–:––";
+        $("track").hidden = $("times").hidden = !s.duration;
+        $("toggle").disabled = !s.canPlay;
+        $("symbol").setAttribute("d", s.playing===undefined ?
+          "M4 6l13 10L4 26zM20 6h2v20h-2zM26 6h2v20h-2z" :
+          s.playing?"M7 5h6v22H7zM19 5h6v22h-6z":"M8 4l19 12L8 28z");
+        $("toggle").setAttribute("aria-label",s.playing==null?"Pausar o reproducir":s.playing?"Pausar":"Reproducir");
+        $("level").disabled = $("mute").disabled = !s.canVolume;
+        $("level").step = s.keys ? String(s.volumeStep || 5) : "1";
+        $("mute").classList.toggle("on",!!s.muted);
+        $("mute").setAttribute("aria-pressed",String(!!s.muted));
+        $("wave").setAttribute("d",s.muted?"M16 9l6 6m0-6-6 6":"M16 9q3 3 0 6m3-9q6 6 0 12");
+        if(!drag && nextLevel===null) {
+          let v=s.keys?s.playerVolume:s.volume;
+          if(s.muted)v=0;
+          $("level").value = s.relative ? 50 : v??0;
+          paint();
+          $("value").textContent = ((s.output||"Mac").replace(" Speakers",""))+
+            (s.relative?" · − / +":s.muted?" · Silencio":v==null?"":" · "+v+" %");
+        }
+        document.querySelectorAll(".controls span").forEach(el=>{
+          el.textContent=s.step || 15;
+          el.parentElement.disabled=!s.canSeek;
+          el.parentElement.setAttribute("aria-label",(el.parentElement.dataset.op==="back"?"Retroceder ":"Avanzar ")+el.textContent+" segundos")
+        })
+        $("help").textContent=s.help || "";
+        $("allow").hidden=!s.allow;
+        if(data.notice) $("msg").textContent=data.notice;
+        tick();
+      }
+      function fail(e) {
+        $("msg").textContent =
+          e.name === "TypeError" || e.name === "TimeoutError" || e.name === "AbortError"
+            ? "Comprueba el Wi-Fi y la conexión con la Mac."
+            : e.message;
+      }
+      async function refresh() {
+        if (!key || busy || document.hidden || stopped) return;
+        const id = ++seq;
+        try {
+          const s = await api("state");
+          if (id !== seq) return;
+          storedKey(key);
+          render(s);
+          if ($("msg").textContent.startsWith("Comprueba"))
+            $("msg").textContent = "";
+        } catch (e) {
+          if (id === seq) {
+            $("status").textContent = "Sin conexión";
+            $("status").className = "";
+            fail(e);
+          }
+        }
+      }
+      const waiting = [];
+      async function send(op, value) {
+        if (stopped) return;
+        if (busy) {
+          if (op !== "level" && waiting.length < 4) waiting.push([op, value]);
+          return;
+        }
+        busy = true;
+        seq++;
+        $("msg").textContent = "";
+        try {
+          const data = await api(op, value);
+          if (data.off) {
+            stopped = true;
+            storedKey("");
+            $("remote").hidden = $("off").hidden = true;
+            $("msg").textContent =
+              "Mando apagado. Puedes seguir usando la Mac.";
+            return;
+          }
+          render(data);
+        } catch (e) {
+          fail(e);
+        } finally {
+          busy = false;
+          if (waiting.length) send(...waiting.shift());
+          else if (nextLevel !== null && !(drag && state.relative)) flushLevel();
+          else setTimeout(refresh, 260);
+        }
+      }
+      $("pair").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          key = (await api("pair", null, $("pin").value)).key;
+          $("msg").textContent = "";
+          view();
+          refresh();
+        } catch (e) {
+          fail(e);
+        }
+      };
+      $("off").onclick = () => {
+        if (confirm("¿Apagar el mando? La reproducción en la Mac continuará."))
+          send("off");
+      };
+      document
+        .querySelectorAll("[data-op]")
+        .forEach((b) => (b.onclick = () => send(b.dataset.op)));
+      let nextLevel = null,
+        levelTimer,
+        touching = false;
+      function paint() {
+        $("level").style.setProperty("--progress", $("level").value + "%");
+      }
+      function flushLevel() {
+        if (busy || nextLevel === null) return;
+        const v = nextLevel;
+        nextLevel = null;
+        send("level", v);
+      }
+      $("level").onpointerdown = () => {
+        touching = true;
+      };
+      $("level").onpointerup = () => {
+        touching = false;
+        drag = false;
+        flushLevel();
+      };
+      $("level").oninput = (e) => {
+        drag = touching;
+        paint();
+        nextLevel = Number(e.target.value);
+        $("value").textContent=state.relative ? nextLevel>50?"Subir":nextLevel<50?"Bajar":"Centro":nextLevel+" %";
+        clearTimeout(levelTimer);
+        if (!state.relative) levelTimer = setTimeout(flushLevel, state.keys ? 170 : 65);
+      };
+      $("level").onchange = (e) => {
+        drag = false;
+        clearTimeout(levelTimer);
+        flushLevel();
+      };
+      $("level").onpointercancel = () => {
+        touching = false;
+        drag = false;
+        nextLevel = null;
+        clearTimeout(levelTimer);
+        refresh();
+      };
+      view();
+      refresh();
+      setInterval(tick, 500);
+      setInterval(refresh, 3500);
+      document.addEventListener("visibilitychange", refresh);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+format = "UDZO"
+filesystem = "HFS+"
+size = "18m"
+files = ["build/Mando TV.app"]
+symlinks = {"Applications": "/Applications"}
+icon_locations = {"Mando TV.app": (160, 190), "Applications": (480, 190)}
+background = "build/Install.png"
+icon = "build/Mando TV.app/Contents/Resources/MandoTV.icns"
+window_rect = ((180, 165), (640, 418))
+icon_size = 118
+text_size = 14
+default_view = "icon-view"
+show_toolbar = False
+show_status_bar = False
+show_sidebar = False
+show_pathbar = False
+show_tab_view = False
