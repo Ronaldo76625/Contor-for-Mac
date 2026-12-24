@@ -29,10 +29,12 @@ NSString *MTService(NSString *urlString) {
     if(hostMatches(h,@"disneyplus.com") && ([p containsString:@"/play/"] || [p containsString:@"/video/"])) return @"Disney+";
     if((hostMatches(h,@"hbomax.com") || hostMatches(h,@"max.com")) && [p containsString:@"/watch/"]) return @"HBO Max";
     if(hostMatches(h,@"netflix.com") && [p containsString:@"/watch/"]) return @"Netflix";
+    if(hostMatches(h,@"crunchyroll.com") && [p containsString:@"/watch/"]) return @"Crunchyroll";
     if((hostMatches(h,@"primevideo.com") || hostMatches(h,@"amazon.com") || hostMatches(h,@"amazon.com.mx") ||
         hostMatches(h,@"amazon.es")) && ([p containsString:@"/detail/"] || [p containsString:@"/video/"] ||
-        [p containsString:@"/gp/video/"])) return @"Prime Video";
-    if(hostMatches(h,@"tv.apple.com") && ([p containsString:@"/movie/"]||[p containsString:@"/episode/"])) return @"Apple TV";
+        [p containsString:@"/gp/video/"] || [p containsString:@"/watch/"])) return @"Prime Video";
+    if(hostMatches(h,@"tv.apple.com") && ([p containsString:@"/movie/"] || [p containsString:@"/episode/"] ||
+        [p containsString:@"/play/"] || ([p containsString:@"/show/"] && [url.query.lowercaseString containsString:@"playableid="]))) return @"Apple TV";
     if(hostMatches(h,@"vimeo.com") && [p rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location!=NSNotFound) return @"Vimeo";
     return nil;
 }
@@ -46,23 +48,32 @@ NSDictionary *MTKey(NSString *service, NSString *operation) {
     int delta=[service isEqual:@"Disney+"] || [service isEqual:@"Netflix"] ? 10 : 5;
     return @{@"code":code,@"step":@(delta)};
 }
+// Use the same availability check for the request and its explanation.
+static CFStringRef accessTargetKey(void) {
+    CFStringRef const *key=dlsym(RTLD_DEFAULT,"kAXTrustedCheckOptionTargetBundleIdentifier");
+    return key ? *key : NULL;
+}
+BOOL MTScopedAccess(void) { return accessTargetKey()!=NULL; }
 BOOL MTAllowed(NSString *bundle, BOOL prompt) {
     if(!MTBrowser(bundle)) return NO;
     NSMutableDictionary *options=[@{(__bridge NSString *)kAXTrustedCheckOptionPrompt:@(prompt)} mutableCopy];
-    // Look up the per-app key at runtime, including when built with an older SDK.
-    CFStringRef const *targetKey=dlsym(RTLD_DEFAULT,"kAXTrustedCheckOptionTargetBundleIdentifier");
-    if(targetKey && *targetKey) options[(__bridge NSString *)*targetKey]=bundle;
+    CFStringRef targetKey=accessTargetKey();
+    if(targetKey) options[(__bridge NSString *)targetKey]=bundle;
     return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
 }
 static id attr(AXUIElementRef node,CFStringRef key) {
     if(!node) return nil;
+#ifdef MT_TEST
+    if([(__bridge id)node isKindOfClass:NSDictionary.class])
+        return ((__bridge NSDictionary *)node)[(__bridge NSString *)key];
+#endif
     CFTypeRef value=NULL;
     if(AXUIElementCopyAttributeValue(node,key,&value)!=kAXErrorSuccess) return nil;
     return CFBridgingRelease(value);
 }
 static NSString *serviceForNode(AXUIElementRef node) {
-    id url=attr(node,kAXURLAttribute)?:attr(node,kAXDocumentAttribute);
-    return MTService([url description]);
+    return MTService([attr(node,kAXURLAttribute) description]) ?:
+           MTService([attr(node,kAXDocumentAttribute) description]);
 }
 static NSNumber *percentage(NSString *label) {
     if(![label isKindOfClass:NSString.class] || ![label containsString:@"%"]) return nil;
@@ -112,26 +123,69 @@ static void explore(AXUIElementRef node,NSMutableDictionary *state,int depth,int
         explore((__bridge AXUIElementRef)child,state,depth+1,left,until,inside);
     }
 }
-NSDictionary *MTInspect(NSRunningApplication *browser) {
-    NSString *bundle=browser.bundleIdentifier;
-    if(!browser.active || !MTBrowser(bundle) || !MTAllowed(bundle,NO)) return @{};
-    AXUIElementRef app=AXUIElementCreateApplication(browser.processIdentifier);
-    AXUIElementSetMessagingTimeout(app,.16);
+static NSDictionary *inspectPage(AXUIElementRef app) {
     id focus=attr(app,kAXFocusedUIElementAttribute);
     NSString *role=attr((__bridge AXUIElementRef)focus,kAXRoleAttribute);
-    if(!focus || !role || [@[@"AXTextField",@"AXTextArea",@"AXSearchField",@"AXComboBox",@"AXMenuItem",
-        @"AXSecureTextField",@"AXMenu"] containsObject:role] ||
+    if((focus && !role) || (role && [@[@"AXTextField",@"AXTextArea",@"AXSearchField",@"AXComboBox",@"AXMenuItem",
+        @"AXSecureTextField",@"AXMenu",@"AXToolbar"] containsObject:role]) ||
         [attr((__bridge AXUIElementRef)focus,CFSTR("AXEditable")) boolValue]){
-        CFRelease(app);return @{@"typing":@YES};
+        return @{@"typing":@YES};
     }
     id window=attr(app,kAXFocusedWindowAttribute)?:attr(app,kAXMainWindowAttribute);
     NSMutableDictionary *state=[NSMutableDictionary dictionary];
     double deadline=NSProcessInfo.processInfo.systemUptime+.28;
     int left=170;
-    explore((__bridge AXUIElementRef)window,state,0,&left,deadline,NO);
+    // WebKit can move the active document into a separate full-screen window.
+    // Prefer the focused document over a traversal of the browser's tab strip.
+    id document=nil, node=focus;
+    for(int i=0;node && i<20 && NSProcessInfo.processInfo.systemUptime<deadline;i++){
+        AXUIElementRef element=(__bridge AXUIElementRef)node;
+        NSString *kind=attr(element,kAXRoleAttribute);
+        if([kind isEqual:@"AXWindow"] || [kind isEqual:@"AXApplication"]) break;
+        if([kind isEqual:@"AXWebArea"]) document=node;
+        if([kind isEqual:@"AXToolbar"] || [kind isEqual:@"AXTextField"] || [kind isEqual:@"AXTextArea"] ||
+           [attr(element,CFSTR("AXEditable")) boolValue]){
+            return @{@"typing":@YES};
+        }
+        node=attr(element,kAXParentAttribute);
+    }
+    if(!focus && ![attr((__bridge AXUIElementRef)window,kAXSubroleAttribute) isEqual:@"AXDialog"] &&
+       ![attr((__bridge AXUIElementRef)window,CFSTR("AXFullScreen")) boolValue]){
+        return @{@"needsFocus":@YES};
+    }
+    explore((__bridge AXUIElementRef)(document?:window),state,0,&left,deadline,NO);
     if (!state[@"service"]) {
         NSString *site=serviceForNode((__bridge AXUIElementRef)window);
         if(site) state[@"service"]=site;
+    }
+    return state;
+}
+
+#ifdef MT_TEST
+NSDictionary *MTInspectFixture(NSString *bundle,NSDictionary *tree) {
+    return MTBrowser(bundle)?inspectPage((__bridge AXUIElementRef)tree):@{};
+}
+#endif
+
+NSDictionary *MTInspect(NSRunningApplication *browser) {
+    NSString *bundle=browser.bundleIdentifier;
+    NSString *name=MTBrowser(bundle);
+    if(!browser.active || !name || !MTAllowed(bundle,NO)) return @{};
+    AXUIElementRef app=AXUIElementCreateApplication(browser.processIdentifier);
+    AXUIElementSetMessagingTimeout(app,.16);
+    NSDictionary *state=inspectPage(app);
+    // Some Chromium builds defer exposing the document until an authorized
+    // accessibility client asks. Avoid restarting their debounce on every poll.
+    if(!state[@"service"] && !state[@"typing"] && browser.active &&
+       [@[@"Chrome",@"Chrome Beta",@"Chromium",@"Edge",@"Brave",@"Vivaldi",@"Arc",@"Opera"] containsObject:name]){
+        static NSMutableDictionary *requested;
+        if(!requested) requested=[NSMutableDictionary dictionary];
+        NSRunningApplication *previous=requested[bundle];
+        if(![previous isEqual:browser]){
+            if(![attr(app,CFSTR("AXEnhancedUserInterface")) boolValue])
+                AXUIElementSetAttributeValue(app,CFSTR("AXEnhancedUserInterface"),kCFBooleanTrue);
+            requested[bundle]=browser;
+        }
     }
     CFRelease(app);
     return state;

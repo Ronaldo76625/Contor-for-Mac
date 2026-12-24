@@ -492,7 +492,7 @@
             />
           </div>
           <div id="help"></div>
-          <button id="allow" data-op="allow" hidden>Ver permisos en la Mac</button>
+          <button id="allow" data-op="allow" hidden>Mostrar aviso en la Mac</button>
         </div>
       </section>
       <p id="msg" role="status"></p>
@@ -566,7 +566,11 @@
       }
       function render(data) {
         if ("elapsed" in data) base = performance.now();
-        if ("active" in data) state = {};
+        if ("active" in data) {
+          if (state.allow && !data.allow && $("msg").textContent.includes("«Abrir Ajustes»"))
+            $("msg").textContent = "";
+          state = {};
+        }
         Object.assign(state, data);
         const s = state;
         $("status").textContent = s.source || "Mac conectada";

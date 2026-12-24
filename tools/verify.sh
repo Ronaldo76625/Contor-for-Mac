@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "${0:A:h:h}"
 umask 077
-base="Mando-TV-2.0.0-universal"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' src/Info.plist)
+base="Mando-TV-$version-universal"
 mkdir -p build
 temp=$(mktemp -d "$PWD/build/verify.XXXXXXXX")
 mkdir "$temp/volume"
@@ -14,11 +15,13 @@ test "$(readlink "$temp/volume/Applications")" = /Applications
 app="$temp/Installed App/Mando TV.app"
 ditto "$temp/volume/Mando TV.app" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
+cmp web/index.html "$app/Contents/Resources/index.html"
 for f in "$app/Contents/MacOS/Mando TV" "$app/Contents/Frameworks/MediaRemoteAdapter.framework/MediaRemoteAdapter"; do
   archs=$(lipo -archs "$f")
   echo "$archs"
   [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
-  if otool -L "$f" | grep -E '/Users/|/opt/homebrew|/usr/local/'; then exit 1; fi
+  if otool -L "$f" | grep -E '^[[:space:]]+(/Users/|/opt/homebrew/|/usr/local/)'; then exit 1; fi
 done
 test -s "$app/Contents/Resources/index.html"
 test -s "$app/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"

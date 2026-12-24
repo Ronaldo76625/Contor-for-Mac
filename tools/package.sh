@@ -3,7 +3,8 @@ set -euo pipefail
 cd "${0:A:h:h}"
 umask 022
 mkdir -p dist
-file=Mando-TV-2.0.0-universal
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "build/Mando TV.app/Contents/Info.plist")
+file="Mando-TV-$version-universal"
 app="build/Mando TV.app"
 codesign --verify --deep --strict "$app"
 builder=${DMGBUILD:-build/packaging/bin/dmgbuild}

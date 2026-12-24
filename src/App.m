@@ -14,6 +14,37 @@ NSImage *MTCode(NSString *url) {
     return img;
 }
 
+NSURL *MTAccessURL(void) {
+    return [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"];
+}
+
+NSAlert *MTAccessAlert(NSString *bundle, BOOL scoped) {
+    NSString *name=MTBrowser(bundle);
+    if(!name) return nil;
+    NSString *language=NSLocale.preferredLanguages.firstObject;
+    BOOL english=[language hasPrefix:@"en"];
+    NSString *pane=english?@"System & App Protection Override":
+        [language hasPrefix:@"es-ES"]?@"Anulación de las protecciones del sistema y las apps":
+        @"Anular protección del sistema y de las apps";
+    NSString *steps=scoped?[NSString stringWithFormat:
+        @"En «%@», selecciona Mando TV. Si falta, pulsa + y añádela desde Aplicaciones.\n\n"
+         "Elige solo %@ y marca «%@». Deja desactivado el control de toda la Mac.",
+         pane,name,english?@"Always":@"Siempre"]:
+        [NSString stringWithFormat:@"En «%@», activa Mando TV. Si falta, pulsa + y añádela desde Aplicaciones. "
+         "Esta versión de macOS concede acceso general.",english?@"Accessibility":@"Accesibilidad"];
+    NSAlert *alert=[NSAlert new];
+    alert.messageText=[NSString stringWithFormat:@"Permite que Mando TV controle %@",name];
+    alert.informativeText=[NSString stringWithFormat:
+        @"El mando necesita enviar atajos al vídeo para adelantar, retroceder y ajustar el volumen por HDMI.\n\n%@",steps];
+    [alert addButtonWithTitle:@"Abrir Ajustes"];
+    [alert addButtonWithTitle:@"Ahora no"].keyEquivalent=@"\e";
+    return alert;
+}
+
+BOOL MTShouldShowAccess(NSString *bundle,BOOL trusted,BOOL alreadyShown,BOOL explicitRequest) {
+    return MTBrowser(bundle) && !trusted && (explicitRequest || !alreadyShown);
+}
+
 @interface MandoApp : NSObject<NSApplicationDelegate>
 @property(strong) NSPanel *panel;
 @property(strong) NSStatusItem *item;
@@ -23,6 +54,9 @@ NSImage *MTCode(NSString *url) {
 @property(strong) NSTextField *address,*pin,*tip,*heading,*detail;
 @property(strong) NSPopUpButton *browsers,*networks;
 @property(strong) NSButton *permission;
+@property(strong) NSMutableSet<NSString *> *accessShown;
+@property BOOL paired;
+- (void)offerAccess:(NSString *)bundle explicit:(BOOL)explicitRequest;
 @end
 
 @implementation MandoApp
@@ -59,7 +93,7 @@ NSImage *MTCode(NSString *url) {
     [self.panel.contentView addSubview:line];
     [self label:@"Controles del navegador" rect:NSMakeRect(16,98,380,24) size:15 bold:YES];
     self.browsers=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(48,64,202,29)];
-    self.browsers.target=self; self.browsers.action=@selector(updateAccess);
+    self.browsers.target=self; self.browsers.action=@selector(selectBrowser:);
     [self.panel.contentView addSubview:self.browsers];
     self.permission=[NSButton buttonWithTitle:@"Autorizar" target:self action:@selector(authorize:)];
     self.permission.frame=NSMakeRect(252,64,116,30);
@@ -70,11 +104,12 @@ NSImage *MTCode(NSString *url) {
 - (void)updateAccess {
     NSString *bundle=self.browsers.selectedItem.representedObject;
     BOOL ok=MTAllowed(bundle,NO);
+    if(ok) [self.accessShown removeObject:bundle];
     self.permission.enabled=bundle!=nil&&!ok;
     self.permission.title=ok?@"Autorizado":@"Autorizar";
     self.tip.stringValue=!bundle?@"Abre un navegador para activar los atajos de vídeo.":
         ok?@"Haz clic en el vídeo y déjalo al frente. Puedes cerrar esta ventana y seguir usando el mando.":
-        @"Permiso opcional para los atajos de vídeo y el volumen por HDMI. Elige el navegador que vas a usar.";
+        @"Pulsa «Autorizar» para abrir el permiso de los atajos de vídeo y el volumen por HDMI.";
 }
 - (void)refreshBrowsers:(BOOL)chooseFront {
     NSString *selected=self.browsers.selectedItem.representedObject;
@@ -98,17 +133,56 @@ NSImage *MTCode(NSString *url) {
     self.browsers.enabled=ids.count>0;
     [self updateAccess];
 }
+- (void)selectBrowser:(id)sender {
+    [self updateAccess];
+    [self offerAccess:self.browsers.selectedItem.representedObject explicit:NO];
+}
 - (void)authorize:(id)sender {
-    NSString *bundle=self.browsers.selectedItem.representedObject;
-    if(!MTBrowser(bundle)) return;
-    if(!MTAllowed(bundle,YES)){
-        self.tip.stringValue=@"Acepta el permiso en Ajustes del Sistema y vuelve al vídeo.";
-        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
-    }
+    [self offerAccess:self.browsers.selectedItem.representedObject explicit:YES];
+}
+- (void)offerAccess:(NSString *)bundle explicit:(BOOL)explicitRequest {
+    if(!bundle || self.panel.attachedSheet ||
+       !MTShouldShowAccess(bundle,MTAllowed(bundle,NO),[self.accessShown containsObject:bundle],explicitRequest)) return;
+    [self.accessShown addObject:bundle];
+    NSAlert *alert=MTAccessAlert(bundle,MTScopedAccess());
+    [self.panel orderFrontRegardless];
+    [alert beginSheetModalForWindow:self.panel completionHandler:^(NSModalResponse response) {
+        if(self.paired) [self.panel orderOut:nil];
+        if(response!=NSAlertFirstButtonReturn) return;
+        if(MTAllowed(bundle,NO)){[self updateAccess];return;}
+        // The OS prompt is asynchronous. Opening the pane also handles a previous denial.
+        MTAllowed(bundle,YES);
+        self.panel.level=NSNormalWindowLevel;
+        if(![NSWorkspace.sharedWorkspace openURL:MTAccessURL()]){
+            [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security"]];
+            self.tip.stringValue=@"Busca el permiso indicado en Privacidad y seguridad.";
+        }
+    }];
 }
 - (void)show:(id)sender {
+    self.panel.level=NSFloatingWindowLevel;
     [self refreshBrowsers:YES];
     [self.panel orderFrontRegardless];
+}
+- (void)showAccess:(id)sender {
+    NSNotification *note=[sender isKindOfClass:NSNotification.class]?sender:nil;
+    NSString *bundle=note.object?:NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier;
+    BOOL automatic=[note.userInfo[@"automatic"] boolValue];
+    if(automatic && (![bundle isEqual:NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier] ||
+       [self.accessShown containsObject:bundle] || MTAllowed(bundle,NO))) return;
+    if(self.panel.attachedSheet) { [self.panel orderFrontRegardless]; return; }
+    [self show:nil];
+    if(MTBrowser(bundle) && ![bundle isEqual:self.browsers.selectedItem.representedObject]) {
+        NSInteger index=[self.browsers indexOfItemWithRepresentedObject:bundle];
+        if(index<0) return;
+        [self.browsers selectItemAtIndex:index];
+        [self updateAccess];
+    }
+    if(!MTBrowser(bundle) && self.browsers.numberOfItems!=1) {
+        if(self.browsers.numberOfItems) self.tip.stringValue=@"Elige el navegador del vídeo y pulsa «Autorizar».";
+        return;
+    }
+    [self offerAccess:self.browsers.selectedItem.representedObject explicit:!automatic];
 }
 - (void)changeNetwork:(id)sender {
     self.network=nil; [self updateNetwork];
@@ -129,13 +203,18 @@ NSImage *MTCode(NSString *url) {
     if(self.server && [self.network isEqual:next]) return;
     BOOL changed=self.server!=nil;
     [self.server stop]; self.server=nil;
+    self.paired=NO;
     self.network=next;
     MTServer *session=[MTServer new];
     if(next && [session start:next]){
         self.server=session;
         __weak MandoApp *weak=self;
         __weak MTServer *source=session;
-        session.paired=^{ if(source && weak.server==source) [weak.panel orderOut:nil]; };
+        session.paired=^{
+            if(!source || weak.server!=source) return;
+            weak.paired=YES;
+            if(!weak.panel.attachedSheet) [weak.panel orderOut:nil];
+        };
         session.endSession=^{ if(source && weak.server==source) [NSApp terminate:nil]; };
         self.code.image=MTCode(session.link);
         self.heading.stringValue=@"Escanea con tu móvil";
@@ -158,18 +237,22 @@ NSImage *MTCode(NSString *url) {
     self.item.button.toolTip=@"Mando TV";
     NSMenu *menu=[NSMenu new];
     [menu addItemWithTitle:@"Conectar móvil…" action:@selector(show:) keyEquivalent:@""].target=self;
+    [menu addItemWithTitle:@"Permisos del navegador…" action:@selector(showAccess:) keyEquivalent:@""].target=self;
     [menu addItemWithTitle:@"Renovar código" action:@selector(rotate:) keyEquivalent:@""].target=self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Salir de Mando TV" action:@selector(terminate:) keyEquivalent:@"q"].target=NSApp;
     self.item.menu=menu;
+    self.accessShown=[NSMutableSet set];
     [self buildPanel];
     [self updateNetwork];
     [self show:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(show:) name:@"MTShowAccess" object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showAccess:) name:@"MTShowAccess" object:nil];
+    if(self.browsers.numberOfItems==1 || MTBrowser(NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier))
+        [self offerAccess:self.browsers.selectedItem.representedObject explicit:NO];
     [NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *timer){
         if(self.server && self.server.expires.timeIntervalSinceNow<=0){[NSApp terminate:nil];return;}
         [self updateNetwork];
-        if(self.panel.visible) [self refreshBrowsers:NO];
+        if(self.panel.visible && !self.panel.attachedSheet) [self refreshBrowsers:NO];
     }];
 }
 - (void)rotate:(id)sender {self.network=nil;[self updateNetwork];[self show:nil];}
